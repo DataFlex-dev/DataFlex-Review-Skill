@@ -1,0 +1,4 @@
+interface:
+  display_name: "DataFlex Review"
+  short_description: "Evidence-based DataFlex reviews with timestamped technical and management reports"
+  brand_color: "#315C85"
