@@ -48,8 +48,12 @@ Use this checklist for comprehensive repository reviews. Mark items as reviewed,
 
 - Review timeout and configurable upper limit.
 - Review `HttpOnly`, `Secure`, and `SameSite` behaviour.
-- Review HSTS, CSP, X-Content-Type-Options, Referrer-Policy, and Permissions-Policy.
-- For authenticated or sensitive API/WebApp responses and downloads, require `Cache-Control: no-store` and `Pragma: no-cache`; inspect `WebServiceDispatcher.wso`, `DfResource`, equivalent routes, and SSO login/logout/invalid-session redirects including `Libraries/SSO Lib/AppSrc/SSO/CallbackHandler.wo`. `no-cache` alone is insufficient.
+- Review framing protection (`frame-ancestors` or `X-Frame-Options`) on every `indexHtml` page, plus HSTS,
+  X-Content-Type-Options, Referrer-Policy, and Permissions-Policy. DataFlex adds none of these; they must be in
+  `AppHtml\web.config` or the IIS site configuration (DFSEC-015).
+- When a running instance is in scope, read the final headers with `curl.exe -s -D - -o NUL` for `Index.html`,
+  `LoadWebApp`, a real `DfResource` download, each `.wso` service and each handler route.
+- For authenticated or sensitive API/WebApp responses and downloads, require `Cache-Control: no-store` and `Pragma: no-cache`; inspect `WebServiceDispatcher.wso`, `DfResource`, equivalent routes, and SSO login/logout/invalid-session redirects including `Libraries/SSO Lib/AppSrc/SSO/CallbackHandler.wo`. `no-cache` alone is insufficient; `no-cache,no-store` (handler value plus configured value) is sufficient.
 - Treat deployment-only controls as manual verification when not present in source; do not infer missing headers solely from their absence in application code.
 
 ## WebApp process pooling
