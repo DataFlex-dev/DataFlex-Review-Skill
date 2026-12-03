@@ -155,31 +155,85 @@ These rules are review guidance, not automatic proof of vulnerability. Verify ap
 
 ## DFSEC-015 Configure defensive HTTP response headers
 
-**Intent:** Reduce browser attack surface and enforce transport and framing policies.
+**Intent:** Reduce browser attack surface: framing (clickjacking), MIME sniffing, referrer leakage, transport
+downgrade, and storage of sensitive responses in browser and proxy caches.
 
-**Review:** IIS or deployment configuration for Content-Security-Policy, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, HSTS, and restrictive Permissions-Policy.
-**Sensitive-response caching:** For authenticated or otherwise sensitive API and WebApp responses, require `Cache-Control: no-store` and `Pragma: no-cache` so browsers and intermediary proxies do not retain inventory, order, invoice, document, or similar data. Inspect WebServiceDispatcher endpoints, `DfResource` downloads, response handlers, and equivalent deployment routes independently.
+**Framework default:** DataFlex Web applications do not add security headers. The Web project template's
+`AppHtml\web.config` contains only `dataflexHttpModule` routes. WebApp JSON responses (`LoadWebApp`, `CallAction`)
+carry `Cache-Control: no-cache` only. Every header below must come from the application's `web.config` or the
+IIS site/server configuration.
 
-**IIS/deployment control:** When headers are configured in `web.config` or equivalent IIS configuration, verify that existing `Cache-Control` and `Pragma` headers are removed before adding `Cache-Control: no-store` and `Pragma: no-cache`. Absence from source is not proof when authoritative deployment configuration is unavailable; classify that case as manual review.
+**Review:** for the application and its IIS site:
 
-Expected IIS custom-header shape for the affected application or site:
+- Framing: `Content-Security-Policy` with `frame-ancestors 'self'` (or `'none'`), or `X-Frame-Options: SAMEORIGIN`
+  / `DENY` for older clients. Required on the page that hosts the Web UI (`Index.html` and every other
+  `indexHtml` page), since that page receives the clicks.
+- `X-Content-Type-Options: nosniff`.
+- `Referrer-Policy: strict-origin-when-cross-origin` or stricter.
+- HSTS on HTTPS-only deployments.
+- A restrictive `Permissions-Policy`.
+
+**Sensitive-response caching:** For authenticated or otherwise sensitive API and WebApp responses, require
+`Cache-Control` containing `no-store`, plus `Pragma: no-cache`, so browsers and intermediary proxies do not retain
+inventory, order, invoice, document, or similar data. Check WebServiceDispatcher endpoints, `DfResource`
+downloads, `cWebHttpHandler` routes, SOAP `.wso` services and SSO redirects independently; one route being
+correct says nothing about the others.
+
+**IIS/deployment control:** Headers go in `<system.webServer><httpProtocol><customHeaders>` directly under
+`<configuration>` in `AppHtml\web.config` (applies to the whole application, including `.wso` and
+`dataflexHttpModule` routes), or in the site configuration.
 
 ```xml
-<httpProtocol>
-  <customHeaders>
-    <remove name="Cache-Control" />
-    <remove name="Pragma" />
-    <add name="Cache-Control" value="no-store" />
-    <add name="Pragma" value="no-cache" />
-  </customHeaders>
-</httpProtocol>
+<system.webServer>
+  <httpProtocol>
+    <customHeaders>
+      <remove name="Cache-Control" />
+      <remove name="Pragma" />
+      <add name="Cache-Control" value="no-store" />
+      <add name="Pragma" value="no-cache" />
+      <add name="X-Content-Type-Options" value="nosniff" />
+      <add name="Content-Security-Policy" value="frame-ancestors 'self'" />
+      <add name="Referrer-Policy" value="strict-origin-when-cross-origin" />
+    </customHeaders>
+  </httpProtocol>
+</system.webServer>
 ```
 
-**Redirect control:** Inspect SSO login, logout, and invalid-session redirect paths, including `Libraries/SSO Lib/AppSrc/SSO/CallbackHandler.wo` when present. `no-cache` alone is insufficient for sensitive redirects; require `Cache-Control: no-store` together with `Pragma: no-cache`. Treat public static responses separately from authenticated or sensitive responses.
+`<remove>` only removes entries inherited from parent configuration. It does not remove a header that the
+DataFlex handler writes itself. WebApp responses then carry `Cache-Control: no-cache,no-store`; this is effective
+and is not a finding. A single clean value needs an IIS URL Rewrite outbound rule; do not require it.
 
-**CSP caution:** Do not blindly copy a policy. Build the narrowest policy compatible with the deployed DataFlex version and application resources. Avoid `unsafe-eval` when the framework version no longer requires it. Treat `unsafe-inline` as a compatibility exception, not a harmless default.
+**Evidence gate:**
 
-**HSTS caution:** Enable only on HTTPS-only deployments and confirm subdomain scope before using `includeSubDomains`.
+- Confirmed missing: the authoritative `web.config` is in the repository and has no `customHeaders` for the
+  header, **and** the site/server configuration is known not to add it (or a runtime check shows it missing).
+- Runtime check, when a running instance is in scope: read the final headers with
+  `curl.exe -s -D - -o NUL <url>` for `Index.html`, `WebServiceDispatcher.wso/LoadWebApp/JSON` (POST), one real
+  `DfResource` download, every `.wso` service and every custom handler route. The runtime result is the evidence;
+  configuration only explains it.
+- Header absent from the repository and no authoritative deployment configuration or runtime check: manual
+  review, not a finding.
+- `DfResource` error responses (404) were observed with `Cache-Control: private` even with the block above;
+  check a real download before concluding that `DfResource` is covered.
+
+**Severity:** Missing framing protection on a page with state-changing actions: Medium (Low when every action
+needs typed input that cannot be clickjacked). Sensitive responses without `no-store`: Low to Medium by data
+sensitivity and whether shared machines or proxies are in the deployment. Missing `nosniff`, `Referrer-Policy`,
+`Permissions-Policy`: Low/Informational. CWE-1021 (framing), CWE-525 (cacheable sensitive data), CWE-693
+(protection mechanism failure).
+
+**Redirect control:** Inspect SSO login, logout, and invalid-session redirect paths, including
+`Libraries/SSO Lib/AppSrc/SSO/CallbackHandler.wo` when present. Require `no-store` in `Cache-Control` together
+with `Pragma: no-cache` on sensitive redirects. Treat public static responses separately from authenticated or
+sensitive responses.
+
+**CSP caution:** Do not blindly copy a policy. `frame-ancestors` alone does not affect scripts and is safe to add.
+A full policy (`script-src`, `style-src`) must be built for the deployed DataFlex version and application
+resources and checked in a browser. Avoid `unsafe-eval` when the framework version no longer requires it. Treat
+`unsafe-inline` as a compatibility exception, not a harmless default.
+
+**HSTS caution:** Enable only on HTTPS-only deployments and confirm subdomain scope before using
+`includeSubDomains`.
 
 ## DFSEC-016 Secure session cookies
 

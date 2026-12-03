@@ -134,7 +134,15 @@ A pooled WebApp stores user-, tenant-, record-, authorisation-, path-, or secret
 
 ## Insufficient evidence: IIS headers absent from source
 
-Do not state that CSP, HSTS, or cookie flags are missing merely because they are not in the repository. Put them under manual deployment verification unless the repository contains the authoritative IIS/web.config configuration.
+Do not state that CSP, HSTS, or cookie flags are missing merely because they are not in the repository when the
+site or server configuration is unknown. Put them under manual deployment verification. When the repository
+contains the application's `AppHtml\web.config` and a runtime check (or the site configuration) shows the
+header missing, report it: DataFlex itself adds none of these headers.
+
+## False positive: Cache-Control "no-cache,no-store" on WebApp responses
+
+The DataFlex handler writes `Cache-Control: no-cache`; a `customHeaders` entry adds `no-store`, and IIS sends
+both. The response is not stored. Do not report the remaining `no-cache` or require a URL Rewrite rule.
 
 ## Valid finding: DFSecurity demo assets served from AppHTML
 
